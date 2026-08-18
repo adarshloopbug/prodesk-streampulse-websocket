@@ -4,8 +4,10 @@
   "description": "Real-Time Bidirectional Data Pipeline using Socket.io, Express, React, and Vite",
   "private": true,
   "scripts": {
+    "build": "npm --prefix client install && npm --prefix client run build",
     "server": "npm --prefix server start",
     "client": "npm --prefix client dev",
     "build:client": "npm --prefix client build"
   }
 }
+
