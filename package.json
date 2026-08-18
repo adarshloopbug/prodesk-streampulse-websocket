@@ -1,0 +1,11 @@
+{
+  "name": "streampulse-socketio-fullstack",
+  "version": "1.0.0",
+  "description": "Real-Time Bidirectional Data Pipeline using Socket.io, Express, React, and Vite",
+  "private": true,
+  "scripts": {
+    "server": "npm --prefix server start",
+    "client": "npm --prefix client dev",
+    "build:client": "npm --prefix client build"
+  }
+}
