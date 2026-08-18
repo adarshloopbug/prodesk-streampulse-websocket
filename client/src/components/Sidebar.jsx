@@ -1,6 +1,20 @@
 import React from 'react';
-import { Hash, Users, Activity, Terminal, Shield, LogOut, Radio } from 'lucide-react';
+import { Hash, Users, Terminal, LogOut } from 'lucide-react';
 
+/**
+ * Checks if a roster user matches the current session user.
+ * @param {object} user
+ * @param {object} currentUser
+ * @returns {boolean}
+ */
+function isSelfUser(user, currentUser) {
+  if (!user || !currentUser) return false;
+  return user.username === currentUser.username || (Boolean(user.socketId) && user.socketId === currentUser.socketId);
+}
+
+/**
+ * Renders the persistent sidebar containing channels, active user roster, latency indicators, and user identity profile.
+ */
 export default function Sidebar({
   channels = [],
   activeRoom = 'general',
@@ -11,9 +25,11 @@ export default function Sidebar({
   currentUser = null,
   onOpenIdentityModal,
   onToggleInspector,
-  isInspectorOpen,
+  isInspectorOpen = false,
 }) {
   const currentChannelObj = channels.find((c) => c.id === activeRoom) || { name: activeRoom };
+  const isOnline = connectionStatus === 'connected';
+  const pingDisplay = ping !== null ? `${ping}ms` : 'Live';
 
   return (
     <aside className="sidebar">
@@ -27,9 +43,12 @@ export default function Sidebar({
           </div>
         </div>
 
-        <div className={`connection-status-pill ${connectionStatus !== 'connected' ? 'disconnected' : ''}`} title="WebSocket Handshake Status">
+        <div
+          className={`connection-status-pill ${!isOnline ? 'disconnected' : ''}`}
+          title="WebSocket Handshake Status"
+        >
           <span className="ping-dot"></span>
-          <span>{connectionStatus === 'connected' ? `${ping !== null ? ping + 'ms' : 'Live'}` : 'Offline'}</span>
+          <span>{isOnline ? pingDisplay : 'Offline'}</span>
         </div>
       </div>
 
@@ -74,7 +93,7 @@ export default function Sidebar({
               <div style={{ fontSize: '12px', color: '#64748b', padding: '8px 10px' }}>No active users in room</div>
             ) : (
               roomUsers.map((user) => {
-                const isYou = currentUser && (user.username === currentUser.username || user.socketId === currentUser.socketId);
+                const isYou = isSelfUser(user, currentUser);
                 return (
                   <div key={user.socketId || user.username} className="user-roster-item">
                     <div className="user-avatar-badge">
@@ -99,7 +118,16 @@ export default function Sidebar({
             <span className="online-indicator"></span>
           </div>
           <div style={{ overflow: 'hidden' }}>
-            <div style={{ fontSize: '13px', fontWeight: '600', color: '#ffffff', textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap' }}>
+            <div
+              style={{
+                fontSize: '13px',
+                fontWeight: '600',
+                color: '#ffffff',
+                textOverflow: 'ellipsis',
+                overflow: 'hidden',
+                whiteSpace: 'nowrap',
+              }}
+            >
               {currentUser?.username || 'Guest'}
             </div>
             <div style={{ fontSize: '10.5px', color: '#64748b', fontFamily: 'var(--font-mono)' }}>
@@ -131,3 +159,4 @@ export default function Sidebar({
     </aside>
   );
 }
+

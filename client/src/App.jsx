@@ -16,6 +16,10 @@ import ChatArea from './components/ChatArea';
 import EventLogDrawer from './components/EventLogDrawer';
 import LoginModal from './components/LoginModal';
 
+const STORAGE_USER_KEY = 'streampulse_user';
+const PING_INTERVAL_MS = 4000;
+const MAX_PACKETS_LOGGED = 150;
+
 const DEFAULT_CHANNELS = [
   { id: 'general', name: 'General Chat', description: 'Global community channel for general discussions' },
   { id: 'tech-support', name: 'Tech Support', description: 'Assistance for debugging and technical issues' },
@@ -23,12 +27,66 @@ const DEFAULT_CHANNELS = [
   { id: 'random-dev', name: 'Random & Memes', description: 'Off-topic banter and developer memes' },
 ];
 
+const INITIAL_ROOM_MESSAGES = {
+  general: [],
+  'tech-support': [],
+  'live-trading': [],
+  'random-dev': [],
+};
+
+/**
+ * Loads previously persisted user session from sessionStorage.
+ * @returns {object|null}
+ */
+function loadSavedUser() {
+  try {
+    const saved = sessionStorage.getItem(STORAGE_USER_KEY);
+    return saved ? JSON.parse(saved) : null;
+  } catch (err) {
+    console.error('Failed to load user from session storage:', err);
+    return null;
+  }
+}
+
+/**
+ * Saves or clears user session in sessionStorage.
+ * @param {object|null} user
+ */
+function saveUserSession(user) {
+  try {
+    if (user) {
+      sessionStorage.setItem(STORAGE_USER_KEY, JSON.stringify(user));
+    } else {
+      sessionStorage.removeItem(STORAGE_USER_KEY);
+    }
+  } catch (err) {
+    console.error('Failed to save user session:', err);
+  }
+}
+
+/**
+ * Safe trigger for particle confetti effects.
+ * @param {object} options
+ */
+function triggerConfetti(options = {}) {
+  try {
+    confetti({
+      particleCount: 50,
+      spread: 60,
+      origin: { y: 0.8 },
+      ...options,
+    });
+  } catch (e) {
+    // Non-critical visual effect error fallback
+  }
+}
+
+/**
+ * Root Application component orchestrating real-time state, socket event streams, audio cues, and modals.
+ */
 export default function App() {
   // Session Identity State
-  const [currentUser, setCurrentUser] = useState(() => {
-    const saved = sessionStorage.getItem('streampulse_user');
-    return saved ? JSON.parse(saved) : null;
-  });
+  const [currentUser, setCurrentUser] = useState(loadSavedUser);
   const [isIdentityModalOpen, setIsIdentityModalOpen] = useState(!currentUser);
 
   // Connection & Latency State
@@ -40,13 +98,8 @@ export default function App() {
   const [activeRoom, setActiveRoom] = useState('general');
   const [roomUsers, setRoomUsers] = useState([]);
 
-  // Messages per room: { general: [...], 'tech-support': [...] }
-  const [messagesByRoom, setMessagesByRoom] = useState({
-    general: [],
-    'tech-support': [],
-    'live-trading': [],
-    'random-dev': [],
-  });
+  // Messages per room
+  const [messagesByRoom, setMessagesByRoom] = useState(INITIAL_ROOM_MESSAGES);
 
   // Typing state for current active room: array of { username, socketId }
   const [typingUsers, setTypingUsers] = useState([]);
@@ -64,7 +117,7 @@ export default function App() {
   // Subscribe to raw packet stream for live pipeline inspection
   useEffect(() => {
     const unsubscribe = subscribeToPipelineLogs((packet) => {
-      setPackets((prev) => [packet, ...prev.slice(0, 150)]);
+      setPackets((prev) => [packet, ...prev.slice(0, MAX_PACKETS_LOGGED)]);
     });
     return () => unsubscribe();
   }, []);
@@ -78,11 +131,11 @@ export default function App() {
       setConnectionStatus('connected');
       console.log('⚡ Socket connected to server. Socket ID:', socket.id);
 
-      // Update current user's socket ID
+      // Update current user's socket ID and persist
       setCurrentUser((prev) => {
         if (prev) {
           const updated = { ...prev, socketId: socket.id };
-          sessionStorage.setItem('streampulse_user', JSON.stringify(updated));
+          saveUserSession(updated);
           return updated;
         }
         return prev;
@@ -189,7 +242,7 @@ export default function App() {
           }
         });
       }
-    }, 4000);
+    }, PING_INTERVAL_MS);
     return () => clearInterval(interval);
   }, [connectionStatus]);
 
@@ -202,7 +255,7 @@ export default function App() {
       socketId: socket.id || 'temp-id',
     };
     setCurrentUser(newUser);
-    sessionStorage.setItem('streampulse_user', JSON.stringify(newUser));
+    saveUserSession(newUser);
     setActiveRoom(roomId);
     setIsIdentityModalOpen(false);
 
@@ -214,13 +267,11 @@ export default function App() {
     });
 
     // Celebrate connection with confetti!
-    try {
-      confetti({
-        particleCount: 50,
-        spread: 60,
-        origin: { y: 0.8 },
-      });
-    } catch (e) {}
+    triggerConfetti({
+      particleCount: 50,
+      spread: 60,
+      origin: { y: 0.8 },
+    });
   };
 
   // Phase 3: Channel Switching with Room Isolation
@@ -258,7 +309,7 @@ export default function App() {
     });
 
     if (content.includes('/celebrate') || content.includes('🎉')) {
-      confetti({ particleCount: 70, spread: 70, origin: { y: 0.6 } });
+      triggerConfetti({ particleCount: 70, spread: 70, origin: { y: 0.6 } });
     }
   };
 
@@ -338,3 +389,4 @@ export default function App() {
     </div>
   );
 }
+

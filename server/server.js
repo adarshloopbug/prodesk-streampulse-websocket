@@ -5,6 +5,7 @@ import cors from 'cors';
 
 const app = express();
 const PORT = process.env.PORT || 5000;
+const MAX_ROOM_HISTORY = 100;
 
 // Enable CORS for all routes
 app.use(cors());
@@ -23,7 +24,10 @@ const io = new Server(server, {
   pingInterval: 25000,
 });
 
-// In-memory data store for channels, active users, and message history
+// ==========================================
+// In-Memory Data Store & Configuration
+// ==========================================
+
 const CHANNELS = [
   { id: 'general', name: 'General Chat', description: 'Global community channel for general discussions' },
   { id: 'tech-support', name: 'Tech Support', description: 'Assistance for debugging and technical issues' },
@@ -31,10 +35,10 @@ const CHANNELS = [
   { id: 'random-dev', name: 'Random & Memes', description: 'Off-topic banter and developer memes' },
 ];
 
-// Active sessions mapped by socket.id -> { id, username, avatar, currentRoom, joinedAt }
+// Active sessions mapped by socket.id -> { socketId, username, avatar, currentRoom, joinedAt }
 const connectedUsers = new Map();
 
-// Message history per room (keeps last 100 messages per room)
+// Message history per room (keeps up to MAX_ROOM_HISTORY messages per room)
 const roomMessages = {
   general: [],
   'tech-support': [],
@@ -42,12 +46,78 @@ const roomMessages = {
   'random-dev': [],
 };
 
-// Seed a welcoming system message for each room
-CHANNELS.forEach((channel) => {
-  if (!roomMessages[channel.id]) {
-    roomMessages[channel.id] = [];
+// ==========================================
+// Helper Utilities
+// ==========================================
+
+/**
+ * Generates a unique, collision-resistant message identifier.
+ * @param {string} prefix - ID category prefix (e.g. 'msg', 'sys-join', 'sys-leave')
+ * @returns {string} Unique message ID
+ */
+function generateMessageId(prefix = 'msg') {
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+}
+
+/**
+ * Appends a message to the specified room's history buffer, maintaining max size limit.
+ * @param {string} roomId - Channel room ID
+ * @param {object} messagePayload - Message object
+ */
+function appendRoomMessage(roomId, messagePayload) {
+  if (!roomMessages[roomId]) {
+    roomMessages[roomId] = [];
   }
-  roomMessages[channel.id].push({
+  roomMessages[roomId].push(messagePayload);
+  if (roomMessages[roomId].length > MAX_ROOM_HISTORY) {
+    roomMessages[roomId].shift();
+  }
+}
+
+/**
+ * Creates a formatted system message payload.
+ * @param {object} params
+ * @param {string} params.prefix - Message ID prefix
+ * @param {string} params.content - System notification content
+ * @param {string} params.room - Target room ID
+ * @param {string} [params.avatar='ℹ️'] - System avatar emoji
+ * @returns {object} Formatted system message
+ */
+function createSystemMessage({ prefix = 'sys', content, room, avatar = 'ℹ️' }) {
+  return {
+    id: generateMessageId(prefix),
+    type: 'system',
+    username: 'System',
+    avatar,
+    content,
+    room,
+    timestamp: new Date().toISOString(),
+  };
+}
+
+/**
+ * Retrieves the list of active users present in a specific room.
+ * @param {string} roomId
+ * @returns {Array<object>} Active users in the specified room
+ */
+function getUsersInRoom(roomId) {
+  const users = [];
+  for (const [socketId, user] of connectedUsers.entries()) {
+    if (user.currentRoom === roomId) {
+      users.push({
+        socketId,
+        username: user.username,
+        avatar: user.avatar,
+        joinedAt: user.joinedAt,
+      });
+    }
+  }
+  return users;
+}
+
+// Seed initial welcoming system message for each configured channel
+CHANNELS.forEach((channel) => {
+  appendRoomMessage(channel.id, {
     id: `sys-welcome-${channel.id}`,
     type: 'system',
     username: 'System Pipeline',
@@ -58,7 +128,10 @@ CHANNELS.forEach((channel) => {
   });
 });
 
-// HTTP REST endpoints for health check and observability
+// ==========================================
+// HTTP REST Endpoints
+// ==========================================
+
 app.get('/', (req, res) => {
   res.json({
     status: 'online',
@@ -80,26 +153,14 @@ app.get('/api/channels', (req, res) => {
   res.json(CHANNELS);
 });
 
-// Helper: Get list of active users in a specific room
-function getUsersInRoom(roomId) {
-  const users = [];
-  for (const [socketId, user] of connectedUsers.entries()) {
-    if (user.currentRoom === roomId) {
-      users.push({
-        socketId,
-        username: user.username,
-        avatar: user.avatar,
-        joinedAt: user.joinedAt,
-      });
-    }
-  }
-  return users;
-}
+// ==========================================
+// Socket.io WebSocket Pipeline Event Handlers
+// ==========================================
 
-// Socket.io WebSocket Pipeline Event Orchestration
 io.on('connection', (socket) => {
   const handshakeTime = new Date().toISOString();
   const transport = socket.conn.transport.name;
+
   console.log(`\n========================================`);
   console.log(`🔌 [WEBSOCKET HANDSHAKE] Client Connected!`);
   console.log(`   Socket ID   : ${socket.id}`);
@@ -117,7 +178,7 @@ io.on('connection', (socket) => {
     status: 'connected',
   });
 
-  // Handle Latency / Ping tracking
+  // Handle Latency / Ping measurement
   socket.on('ping_check', (timestamp, callback) => {
     if (typeof callback === 'function') {
       callback(timestamp);
@@ -138,16 +199,13 @@ io.on('connection', (socket) => {
       socket.leave(previousRoom);
       console.log(`🚪 [ROOM EXIT] Socket ${socket.id} (${cleanUsername}) left #${previousRoom}`);
 
-      // Notify previous room
-      const leavePayload = {
-        id: `sys-leave-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-        type: 'system',
-        username: 'System',
-        avatar: 'ℹ️',
+      // Notify previous room about user departure
+      const leavePayload = createSystemMessage({
+        prefix: 'sys-leave',
         content: `[${cleanUsername}] switched to #${targetRoom}`,
         room: previousRoom,
-        timestamp: new Date().toISOString(),
-      };
+        avatar: 'ℹ️',
+      });
       io.to(previousRoom).emit('receive_message', leavePayload);
       io.to(previousRoom).emit('room_users_updated', {
         room: previousRoom,
@@ -175,21 +233,15 @@ io.on('connection', (socket) => {
       messages: roomMessages[targetRoom] || [],
     });
 
-    // Notify users in the room about the new user joining
-    const joinPayload = {
-      id: `sys-join-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-      type: 'system',
-      username: 'System',
-      avatar: '🟢',
+    // Notify users in the target room about the new user joining
+    const joinPayload = createSystemMessage({
+      prefix: 'sys-join',
       content: `[${cleanUsername}] connected to #${targetRoom}`,
       room: targetRoom,
-      timestamp: new Date().toISOString(),
-    };
+      avatar: '🟢',
+    });
 
-    // Store in history
-    if (!roomMessages[targetRoom]) roomMessages[targetRoom] = [];
-    roomMessages[targetRoom].push(joinPayload);
-    if (roomMessages[targetRoom].length > 100) roomMessages[targetRoom].shift();
+    appendRoomMessage(targetRoom, joinPayload);
 
     // Broadcast join announcement strictly to target room
     io.to(targetRoom).emit('receive_message', joinPayload);
@@ -214,7 +266,7 @@ io.on('connection', (socket) => {
     }
 
     const messagePayload = {
-      id: `msg-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+      id: generateMessageId('msg'),
       type: 'user',
       socketId: socket.id,
       username: senderName,
@@ -227,9 +279,7 @@ io.on('connection', (socket) => {
     console.log(`💬 [BROADCAST] [${activeRoom.toUpperCase()}] [${senderName}]: ${messagePayload.content}`);
 
     // Save message to room history
-    if (!roomMessages[activeRoom]) roomMessages[activeRoom] = [];
-    roomMessages[activeRoom].push(messagePayload);
-    if (roomMessages[activeRoom].length > 100) roomMessages[activeRoom].shift();
+    appendRoomMessage(activeRoom, messagePayload);
 
     // STRICT CHANNEL ISOLATION: Broadcast strictly to clients in this activeRoom
     io.to(activeRoom).emit('receive_message', messagePayload);
@@ -273,19 +323,14 @@ io.on('connection', (socket) => {
       connectedUsers.delete(socket.id);
 
       if (currentRoom) {
-        const disconnectPayload = {
-          id: `sys-disc-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-          type: 'system',
-          username: 'System',
-          avatar: '🔴',
+        const disconnectPayload = createSystemMessage({
+          prefix: 'sys-disc',
           content: `[${username}] disconnected.`,
           room: currentRoom,
-          timestamp: new Date().toISOString(),
-        };
+          avatar: '🔴',
+        });
 
-        if (roomMessages[currentRoom]) {
-          roomMessages[currentRoom].push(disconnectPayload);
-        }
+        appendRoomMessage(currentRoom, disconnectPayload);
 
         io.to(currentRoom).emit('receive_message', disconnectPayload);
         io.to(currentRoom).emit('room_users_updated', {
@@ -310,3 +355,4 @@ server.listen(PORT, () => {
   console.log(`📁 Configured Rooms: ${CHANNELS.map((c) => '#' + c.id).join(', ')}`);
   console.log(`======================================================\n`);
 });
+

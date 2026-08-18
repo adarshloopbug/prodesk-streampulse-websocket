@@ -1,20 +1,31 @@
 import React, { useState } from 'react';
-import { Terminal, Trash2, X, ArrowUpRight, ArrowDownLeft, Search } from 'lucide-react';
+import { Terminal, Trash2, X, Search } from 'lucide-react';
 
+/**
+ * Evaluates whether a packet matches the search query.
+ * @param {object} packet
+ * @param {string} searchLower - Lowercase search term
+ * @returns {boolean}
+ */
+function matchesPacketFilter(packet, searchLower) {
+  if (!searchLower) return true;
+  return (
+    packet.event?.toLowerCase().includes(searchLower) ||
+    packet.direction?.toLowerCase().includes(searchLower) ||
+    JSON.stringify(packet.payload || {}).toLowerCase().includes(searchLower)
+  );
+}
+
+/**
+ * Slide-over drawer component displaying live WebSocket frames and JSON payloads.
+ */
 export default function EventLogDrawer({ isOpen, onClose, packets = [], onClearLogs }) {
   const [filterText, setFilterText] = useState('');
 
   if (!isOpen) return null;
 
-  const filteredPackets = packets.filter((pkt) => {
-    if (!filterText) return true;
-    const search = filterText.toLowerCase();
-    return (
-      pkt.event?.toLowerCase().includes(search) ||
-      pkt.direction?.toLowerCase().includes(search) ||
-      JSON.stringify(pkt.payload || {}).toLowerCase().includes(search)
-    );
-  });
+  const searchLower = filterText.trim().toLowerCase();
+  const filteredPackets = packets.filter((pkt) => matchesPacketFilter(pkt, searchLower));
 
   return (
     <aside className="inspector-drawer">
@@ -46,14 +57,32 @@ export default function EventLogDrawer({ isOpen, onClose, packets = [], onClearL
       </div>
 
       <div style={{ padding: '8px 14px', borderBottom: '1px solid var(--border-subtle)' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', background: '#090d16', padding: '6px 10px', borderRadius: '6px', border: '1px solid var(--border-subtle)' }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '6px',
+            background: '#090d16',
+            padding: '6px 10px',
+            borderRadius: '6px',
+            border: '1px solid var(--border-subtle)',
+          }}
+        >
           <Search size={12} color="#64748b" />
           <input
             type="text"
             placeholder="Filter events or payloads..."
             value={filterText}
             onChange={(e) => setFilterText(e.target.value)}
-            style={{ background: 'transparent', border: 'none', color: '#fff', fontSize: '11px', outline: 'none', width: '100%', fontFamily: 'var(--font-mono)' }}
+            style={{
+              background: 'transparent',
+              border: 'none',
+              color: '#fff',
+              fontSize: '11px',
+              outline: 'none',
+              width: '100%',
+              fontFamily: 'var(--font-mono)',
+            }}
           />
         </div>
       </div>
@@ -88,3 +117,4 @@ export default function EventLogDrawer({ isOpen, onClose, packets = [], onClearL
     </aside>
   );
 }
+

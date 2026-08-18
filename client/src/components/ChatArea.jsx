@@ -1,8 +1,14 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { Hash, Send, Volume2, VolumeX, Terminal, Sparkles, Trash2 } from 'lucide-react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { Hash, Send, Volume2, VolumeX, Terminal, Trash2 } from 'lucide-react';
 import MessageItem from './MessageItem';
 import TypingIndicator from './TypingIndicator';
 
+const QUICK_EMOJIS = ['🔥', '🚀', '👍', '⚡', '💡'];
+const TYPING_DEBOUNCE_MS = 1500;
+
+/**
+ * Main chat viewport containing room header, scrollable message list, typing status, and input bar.
+ */
 export default function ChatArea({
   activeRoom = 'general',
   channels = [],
@@ -14,10 +20,10 @@ export default function ChatArea({
   onTypingStop,
   onClearRoomMessages,
   onReact,
-  soundEnabled,
+  soundEnabled = true,
   onToggleSound,
   onToggleInspector,
-  isInspectorOpen,
+  isInspectorOpen = false,
 }) {
   const [inputText, setInputText] = useState('');
   const messagesEndRef = useRef(null);
@@ -30,10 +36,22 @@ export default function ChatArea({
     description: 'Channel communication room',
   };
 
-  // Auto scroll to bottom when new messages or typing updates appear
+  // Auto-scroll to the bottom of the feed when new messages or typing changes arrive
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, typingUsers]);
+
+  // Helper to stop typing state and clear active timer
+  const stopTypingGracefully = useCallback(() => {
+    if (isTypingRef.current) {
+      isTypingRef.current = false;
+      onTypingStop();
+    }
+    if (typingTimeoutRef.current) {
+      clearTimeout(typingTimeoutRef.current);
+      typingTimeoutRef.current = null;
+    }
+  }, [onTypingStop]);
 
   // Handle typing detection with debouncing
   const handleInputChange = (e) => {
@@ -46,7 +64,6 @@ export default function ChatArea({
         onTypingStart();
       }
 
-      // Reset debounce timer
       if (typingTimeoutRef.current) {
         clearTimeout(typingTimeoutRef.current);
       }
@@ -54,15 +71,9 @@ export default function ChatArea({
       typingTimeoutRef.current = setTimeout(() => {
         isTypingRef.current = false;
         onTypingStop();
-      }, 1500);
+      }, TYPING_DEBOUNCE_MS);
     } else {
-      if (isTypingRef.current) {
-        isTypingRef.current = false;
-        onTypingStop();
-      }
-      if (typingTimeoutRef.current) {
-        clearTimeout(typingTimeoutRef.current);
-      }
+      stopTypingGracefully();
     }
   };
 
@@ -71,18 +82,9 @@ export default function ChatArea({
     const trimmed = inputText.trim();
     if (!trimmed) return;
 
-    // Send message payload
     onSendMessage(trimmed);
     setInputText('');
-
-    // Clear typing state immediately
-    if (isTypingRef.current) {
-      isTypingRef.current = false;
-      onTypingStop();
-    }
-    if (typingTimeoutRef.current) {
-      clearTimeout(typingTimeoutRef.current);
-    }
+    stopTypingGracefully();
   };
 
   const handleKeyDown = (e) => {
@@ -178,7 +180,7 @@ export default function ChatArea({
           />
 
           <div className="quick-emojis">
-            {['🔥', '🚀', '👍', '⚡', '💡'].map((em) => (
+            {QUICK_EMOJIS.map((em) => (
               <button
                 key={em}
                 type="button"
@@ -205,3 +207,4 @@ export default function ChatArea({
     </main>
   );
 }
+

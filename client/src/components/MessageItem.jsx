@@ -1,10 +1,32 @@
 import React, { useState } from 'react';
-import { Copy, Check, Smile } from 'lucide-react';
+import { Copy, Check } from 'lucide-react';
 
+const REACTION_EMOJIS = ['❤️', '👍', '🔥'];
+
+/**
+ * Formats a message timestamp into a locale time string.
+ * @param {string|number} timestamp
+ * @param {boolean} [includeSeconds=true]
+ * @returns {string}
+ */
+function formatMessageTime(timestamp, includeSeconds = true) {
+  if (!timestamp) return '';
+  const options = {
+    hour: '2-digit',
+    minute: '2-digit',
+    ...(includeSeconds ? { second: '2-digit' } : {}),
+  };
+  return new Date(timestamp).toLocaleTimeString([], options);
+}
+
+/**
+ * Renders individual chat message row (system notification or user speech bubble).
+ */
 export default function MessageItem({ message, currentUserId, currentUsername, onReact }) {
   const [copied, setCopied] = useState(false);
   const [showReactions, setShowReactions] = useState(false);
 
+  // Render System Notification Row
   if (message.type === 'system') {
     return (
       <div className="message-system-row">
@@ -12,7 +34,7 @@ export default function MessageItem({ message, currentUserId, currentUsername, o
           <span>{message.avatar || 'ℹ️'}</span>
           <span>{message.content}</span>
           <span style={{ fontSize: '10px', color: '#64748b', fontFamily: 'var(--font-mono)' }}>
-            {new Date(message.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+            {formatMessageTime(message.timestamp, false)}
           </span>
         </div>
       </div>
@@ -20,9 +42,7 @@ export default function MessageItem({ message, currentUserId, currentUsername, o
   }
 
   const isSelf = message.username === currentUsername || message.socketId === currentUserId;
-  const timeFormatted = message.timestamp
-    ? new Date(message.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-    : '';
+  const timeFormatted = formatMessageTime(message.timestamp, true);
 
   const handleCopy = () => {
     navigator.clipboard.writeText(message.content);
@@ -45,7 +65,11 @@ export default function MessageItem({ message, currentUserId, currentUsername, o
           <span className="message-time">{timeFormatted}</span>
         </div>
 
-        <div className="message-bubble" onMouseEnter={() => setShowReactions(true)} onMouseLeave={() => setShowReactions(false)}>
+        <div
+          className="message-bubble"
+          onMouseEnter={() => setShowReactions(true)}
+          onMouseLeave={() => setShowReactions(false)}
+        >
           {message.content}
 
           {/* Floating actions on hover */}
@@ -69,16 +93,29 @@ export default function MessageItem({ message, currentUserId, currentUsername, o
               type="button"
               onClick={handleCopy}
               title="Copy message"
-              style={{ background: 'transparent', border: 'none', color: '#38bdf8', cursor: 'pointer', display: 'flex', padding: '2px' }}
+              style={{
+                background: 'transparent',
+                border: 'none',
+                color: '#38bdf8',
+                cursor: 'pointer',
+                display: 'flex',
+                padding: '2px',
+              }}
             >
               {copied ? <Check size={13} color="#38bdf8" /> : <Copy size={13} />}
             </button>
-            {['❤️', '👍', '🔥'].map((emoji) => (
+            {REACTION_EMOJIS.map((emoji) => (
               <button
                 key={emoji}
                 type="button"
                 onClick={() => onReact && onReact(message.id, emoji)}
-                style={{ background: 'transparent', border: 'none', cursor: 'pointer', fontSize: '12px', padding: '1px 2px' }}
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  cursor: 'pointer',
+                  fontSize: '12px',
+                  padding: '1px 2px',
+                }}
               >
                 {emoji}
               </button>
@@ -89,3 +126,4 @@ export default function MessageItem({ message, currentUserId, currentUsername, o
     </div>
   );
 }
+

@@ -1,9 +1,16 @@
 import React, { useState } from 'react';
-import { User, Sparkles, MessageSquare } from 'lucide-react';
+import { Sparkles } from 'lucide-react';
 
 const AVATARS = ['⚡', '🚀', '💻', '🦊', '🤖', '👾', '🔥', '🧙‍♂️'];
 const SUGGESTED_NAMES = ['Nakul', 'Sarah_Dev', 'Alex_Ops', 'QuantumCoder', 'CyberViper'];
+const FALLBACK_CHANNELS = [
+  { id: 'general', name: 'General' },
+  { id: 'tech-support', name: 'Tech Support' },
+];
 
+/**
+ * Initial session registration modal for choosing a username, avatar, and starting channel.
+ */
 export default function LoginModal({ isOpen, onJoin, defaultRoom = 'general', channels = [] }) {
   const [username, setUsername] = useState('');
   const [avatar, setAvatar] = useState('⚡');
@@ -11,6 +18,8 @@ export default function LoginModal({ isOpen, onJoin, defaultRoom = 'general', ch
   const [error, setError] = useState('');
 
   if (!isOpen) return null;
+
+  const availableChannels = channels.length > 0 ? channels : FALLBACK_CHANNELS;
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -35,7 +44,16 @@ export default function LoginModal({ isOpen, onJoin, defaultRoom = 'general', ch
     <div className="modal-backdrop">
       <div className="identity-modal">
         <div className="modal-header">
-          <div style={{ display: 'inline-flex', padding: '10px', background: 'rgba(56, 189, 248, 0.12)', border: '1px solid rgba(56, 189, 248, 0.25)', borderRadius: '12px', marginBottom: '8px' }}>
+          <div
+            style={{
+              display: 'inline-flex',
+              padding: '10px',
+              background: 'rgba(56, 189, 248, 0.12)',
+              border: '1px solid rgba(56, 189, 248, 0.25)',
+              borderRadius: '12px',
+              marginBottom: '8px',
+            }}
+          >
             <Sparkles size={28} color="#38bdf8" />
           </div>
           <h2>Join Live Stream</h2>
@@ -104,13 +122,7 @@ export default function LoginModal({ isOpen, onJoin, defaultRoom = 'general', ch
           <div className="input-group">
             <label className="input-label">Starting Room</label>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-              {(channels.length > 0
-                ? channels
-                : [
-                    { id: 'general', name: 'General' },
-                    { id: 'tech-support', name: 'Tech Support' },
-                  ]
-              ).map((ch) => (
+              {availableChannels.map((ch) => (
                 <button
                   key={ch.id}
                   type="button"
@@ -146,3 +158,4 @@ export default function LoginModal({ isOpen, onJoin, defaultRoom = 'general', ch
     </div>
   );
 }
+
